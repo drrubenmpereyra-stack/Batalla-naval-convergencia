@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Batalla Naval: Convergencia Clínica</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #050505; color: #E5E7EB; font-family: 'Inter', sans-serif; }
+        .grid-cell { width: 30px; height: 30px; border: 1px solid #374151; transition: all 0.2s; cursor: pointer; }
+        .grid-cell:hover { background-color: #1f2937; }
+        .hit { background-color: #DC2626 !important; }
+        .miss { background-color: #374151 !important; }
+        .ship { background-color: #FBBF24 !important; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 50; align-items: center; justify-content: center; }
+        #game-footer-report { border-top: 1px solid #374151; margin-top: 2rem; padding: 2rem; display: none; }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center">
+
+    <header class="text-center mb-8">
+        <h1 class="text-3xl font-bold text-yellow-400 mb-2">Batalla Naval de la Convergencia</h1>
+        <p class="text-gray-400">Balance entre Precisión Clínica y Capacidad Alostática.</p>
+        <div class="flex gap-8 mt-4">
+            <div class="text-blue-400 font-bold">Resiliencia: <span id="player-health">17</span></div>
+            <div class="text-red-400 font-bold">Patologías Restantes: <span id="enemy-health">17</span></div>
+        </div>
+    </header>
+
+    <div id="game-container" class="flex flex-col lg:flex-row gap-12 justify-center">
+        <!-- Tablero Propio -->
+        <div class="text-center">
+            <h2 class="text-lg font-bold text-blue-400 mb-4">Tu Circuito (Resiliencia Alostática)</h2>
+            <div id="board-user" class="grid grid-cols-10 gap-0 border border-gray-700 bg-gray-900"></div>
+        </div>
+
+        <!-- Tablero Enemigo -->
+        <div class="text-center">
+            <h2 class="text-lg font-bold text-red-400 mb-4">Patologías (Precisión Diagnóstica)</h2>
+            <div id="board-enemy" class="grid grid-cols-10 gap-0 border border-gray-700 bg-gray-900"></div>
+        </div>
+    </div>
+
+    <!-- Nota al pie de reporte final -->
+    <div id="game-footer-report" class="w-full max-w-2xl text-center">
+        <h3 class="text-xl font-bold text-blue-400 mb-4">Nota de Cierre: Balance Clínico</h3>
+        <div id="report-content" class="text-gray-300 space-y-2 italic"></div>
+        <button onclick="location.reload()" class="mt-6 bg-blue-900 text-blue-200 px-6 py-2 rounded hover:bg-blue-800 transition">Reiniciar Sesión Clínica</button>
+    </div>
+
+    <!-- Modal breve de hit -->
+    <div id="clinical-modal" class="modal">
+        <div class="bg-gray-900 border-2 border-yellow-500 p-8 rounded-lg max-w-sm text-center">
+            <h3 id="modal-title" class="text-xl font-bold text-yellow-400 mb-4"></h3>
+            <p id="modal-desc" class="text-gray-300 mb-6"></p>
+            <button onclick="closeModal()" class="bg-yellow-500 text-black px-6 py-2 rounded font-bold hover:bg-yellow-400">Continuar Integración</button>
+        </div>
+    </div>
+
+    <script>
+        const SIZE = 10;
+        const ships = [
+            { name: "Sinapsis de Serotonina", size: 5 },
+            { name: "Circuito Dopaminérgico", size: 4 },
+            { name: "Eje HPA", size: 3 },
+            { name: "Corteza Prefrontal", size: 3 },
+            { name: "Memoria Mnémica", size: 2 }
+        ];
+
+        let boardEnemy = Array(SIZE).fill(null).map(() => Array(SIZE).fill(0));
+        let boardUser = Array(SIZE).fill(null).map(() => Array(SIZE).fill(0));
+        let isPlayerTurn = true;
+        let playerHits = 0;
+        let computerHits = 0;
+        const TOTAL_CELLS = 17;
+
+        function createBoard(elementId, isEnemyBoard) {
+            const board = document.getElementById(elementId);
+            board.innerHTML = '';
+            const matrix = isEnemyBoard ? boardEnemy : boardUser;
+            for(let r=0; r<SIZE; r++) {
+                for(let c=0; c<SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'grid-cell';
+                    if(!isEnemyBoard && matrix[r][c] > 0) cell.classList.add('ship');
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    if(isEnemyBoard) cell.onclick = () => playerAttack(r, c, cell);
+                    board.appendChild(cell);
+                }
+            }
+        }
+
+        function placeShipsRandomly(board) {
+            ships.forEach((ship, index) => {
+                let placed = false;
+                while(!placed) {
+                    let r = Math.floor(Math.random() * SIZE);
+                    let c = Math.floor(Math.random() * SIZE);
+                    let horizontal = Math.random() > 0.5;
+                    if(canPlace(board, r, c, ship.size, horizontal)) {
+                        for(let i=0; i<ship.size; i++) {
+                            board[horizontal ? r : r+i][horizontal ? c+i : c] = index + 1;
+                        }
+                        placed = true;
+                    }
+                }
+            });
+        }
+
+        function canPlace(board, r, c, size, horizontal) {
+            for(let i=0; i<size; i++) {
+                let nr = horizontal ? r : r+i;
+                let nc = horizontal ? c+i : c;
+                if(nr >= SIZE || nc >= SIZE || board[nr][nc] !== 0) return false;
+            }
+            return true;
+        }
+
+        function playerAttack(r, c, cell) {
+            if(!isPlayerTurn || cell.classList.contains('hit') || cell.classList.contains('miss')) return;
+            
+            if(boardEnemy[r][c] > 0) {
+                cell.classList.add('hit');
+                playerHits++;
+                document.getElementById('enemy-health').innerText = TOTAL_CELLS - playerHits;
+                showModal("¡Integración Exitosa!", "Has neutralizado una parte de la patología: " + ships[boardEnemy[r][c]-1].name);
+                if(playerHits === TOTAL_CELLS) endGame(true);
+            } else {
+                cell.classList.add('miss');
+                isPlayerTurn = false;
+                setTimeout(computerAttack, 800);
+            }
+        }
+
+        function computerAttack() {
+            let r, c;
+            do {
+                r = Math.floor(Math.random() * SIZE);
+                c = Math.floor(Math.random() * SIZE);
+            } while (document.querySelector(`#board-user div[data-r="${r}"][data-c="${c}"]`).classList.contains('hit') || 
+                     document.querySelector(`#board-user div[data-r="${r}"][data-c="${c}"]`).classList.contains('miss'));
+
+            const cell = document.querySelector(`#board-user div[data-r="${r}"][data-c="${c}"]`);
+            if(boardUser[r][c] > 0) {
+                cell.classList.add('hit');
+                computerHits++;
+                document.getElementById('player-health').innerText = TOTAL_CELLS - computerHits;
+                if(computerHits === TOTAL_CELLS) endGame(false);
+            } else {
+                cell.classList.add('miss');
+            }
+            isPlayerTurn = true;
+        }
+
+        function showModal(title, desc) {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-desc').innerText = desc;
+            document.getElementById('clinical-modal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('clinical-modal').style.display = 'none';
+        }
+
+        function endGame(won) {
+            const report = document.getElementById('report-content');
+            const footer = document.getElementById('game-footer-report');
+            const efficiency = Math.round((playerHits / (playerHits + computerHits)) * 100);
+            const allostasis = TOTAL_CELLS - computerHits;
+            
+            report.innerHTML = `
+                <p>Resultado: <b>${won ? 'Diagnóstico Completado' : 'Circuitos Saturados'}</b></p>
+                <p>Precisión Clínica: <b>${playerHits}/${TOTAL_CELLS}</b> (Ataque a patologías)</p>
+                <p>Resiliencia Alostática: <b>${allostasis}/${TOTAL_CELLS}</b> (Circuitos preservados)</p>
+                <p class="mt-4 text-yellow-300">"${allostasis > 10 ? 'Tu capacidad de regulación es excelente, permitiéndote operar con claridad.' : 'La saturación del campo clínico ha limitado tu plasticidad. Se requiere supervisión.'}"</p>
+            `;
+            footer.style.display = 'block';
+        }
+
+        placeShipsRandomly(boardUser);
+        placeShipsRandomly(boardEnemy);
+        createBoard('board-user', false);
+        createBoard('board-enemy', true);
+    </script>
+</body>
+</html>
